@@ -1,3 +1,3 @@
-module github.com/dj258255/bot-record
+module github.com/bot-loop/bot-record
 
 go 1.27
