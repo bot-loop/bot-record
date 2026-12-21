@@ -33,19 +33,35 @@
 |---|---|---|
 | `record/` | 봇 공통 기록: span 속성 키, 레코드 검사, 제안 형식, 판정 라벨 | 코드 |
 | `reconcile/` | 일일 대사: 불일치, 침묵, 등록 안 된 봇, 수집 멈춤 | 코드 |
+| `callog/` | 봇이 실행마다 남기는 호출 기록(`<날짜>.jsonl`, UTC 하루 한 파일)과 봇별 trace 수 세기 | 코드 |
+| `cmd/reconcile-daily` | 일일 대사 명령. 문제나 수집 오류가 있으면 종료 코드 1, 인자 오류는 2 | 코드 |
 | `schema/bot-record.yaml` | 기록 스키마 원본 | 0단계 |
 | `areas/01-review` ~ `areas/09-virtual-users` | 단계별 설계, 끝 조건, 지킬 것 | 설계 |
 | `docs/` | 단계 계획, 스키마 설명, 지표, 위험, 출처 | 설계 |
+
+## 일일 대사 실행
+
+```sh
+go run ./cmd/reconcile-daily -expect expect.json -calls-dir DIR -traces-file FILE [-day YYYY-MM-DD] [-json]
+```
+
+- 하루는 UTC `[00:00Z, 다음 날 00:00Z)`이고 `-day` 기본값은 UTC 기준 어제다.
+- 호출 수는 그날 호출 기록에 나온 서로 다른 `trace_id` 수다. 재시도는 같은 trace에 붙는다.
+- 예시 입력은 `cmd/reconcile-daily/testdata/`에 있다.
 
 ## 검증
 
 ```sh
 gofmt -l .
 go vet ./...
-go test ./...
+golangci-lint run
+go test -race ./...
 ```
 
 ## 확인한 것과 못 한 것
 
 - 확인: `record/`, `reconcile/` 단위 테스트와 `go vet`. 검사를 하나씩 빼면 테스트가 실패하는지도 확인했다.
+- 확인: `callog/`, `cmd/reconcile-daily` 단위 테스트. 가드(trace 중복 제거, 파일 없음·다른 날·깨진 줄 오류, nil을 빈 맵으로, 수집 실패 시 nil 전달, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
+- 못 함: 그날 호출 기록 파일이 없으면 수집 실패로 보므로, 호출형 봇(`min_runs: 0`)만 있어 아무 일도 없는 날에도 실패가 난다. 운영 뒤 거짓 경보가 잦으면 다시 정한다.
+- 못 함: Langfuse에서 trace 수 읽기(#21), 예약 실행·알림, 봇 쪽 `callog.Append` 연동.
 - 못 함: Langfuse·OTel Collector 실제 연결, 재채점 작업, 1~9단계 구현.

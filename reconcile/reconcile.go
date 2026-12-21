@@ -14,8 +14,8 @@ import (
 
 // Expectation은 봇 하나가 하루에 최소 몇 번 돌아야 하는지다. 호출형 봇은 0.
 type Expectation struct {
-	Bot     string
-	MinRuns int
+	Bot     string `json:"bot"`
+	MinRuns int    `json:"min_runs"`
 }
 
 // Kind는 문제 종류다.
@@ -29,11 +29,11 @@ const (
 
 // Problem은 대사에서 나온 문제 한 건이다.
 type Problem struct {
-	Bot    string
-	Kind   Kind
-	Calls  int
-	Traces int
-	Detail string
+	Bot    string `json:"bot"`
+	Kind   Kind   `json:"kind"`
+	Calls  int    `json:"calls"`
+	Traces int    `json:"traces"`
+	Detail string `json:"detail"`
 }
 
 // Report는 하루 대사 결과다. Problems가 비어 있어야 정상이다.
