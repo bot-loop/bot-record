@@ -1,0 +1,80 @@
+# 봇 공통 기록 스키마 (보고서 15.3절)
+# 두 층: span(실행 한 번의 사실)과 score(나중에 사람·규칙·판정자가 붙이는 평가).
+# trace 하나 = 봇이 맡은 일 한 건(PR 하나, 알림 하나, 스레드 하나, 배포 하나).
+# 재시도도 같은 trace에 붙인다. OTel GenAI 표준 이름이 있으면 그대로, 나머지는 bot. 접두사.
+# OTel GenAI 규약은 Development 단계라 이름이 바뀔 수 있다. 바뀌면 record/ 변환 계층만 고친다.
+
+span:
+  required:
+    - bot.id                     # 어느 봇
+    - bot.version                # 어느 배포판
+    - bot.trigger                # human | schedule | interject | bot
+    - bot.task_key               # Jira 키 등 일의 식별자
+    - bot.execution_status       # success | failure | timeout | undecidable
+    - bot.data_scope             # internal | customer (customer면 외부 모델 거부)
+  model:
+    - gen_ai.provider.name
+    - gen_ai.request.model
+    - gen_ai.response.model      # 실제 응답한 모델(날짜 포함 ID)
+    - gen_ai.usage.input_tokens
+    - gen_ai.usage.output_tokens
+  versioning:
+    - bot.prompt_version
+    - bot.rule_id
+    - bot.rule_version
+  code:
+    - bot.repository
+    - bot.pr_number
+    - bot.review_sha             # 리뷰한 커밋
+    - bot.merge_sha              # 머지된 커밋 (반영·Outdated 계산)
+  messenger:
+    - bot.channel_id
+    - bot.thread_id
+    - bot.event_id               # 중복 제거 키
+  identity:
+    - bot.on_behalf_of           # 원래 요청한 사람
+    - bot.actor_chain            # 거친 봇들, 쉼표 구분
+  io:
+    - bot.input_ref              # 원문 대신 가려진 저장 위치
+    - bot.output_ref
+  tool_child_span:
+    - bot.tool.name
+    - bot.tool.readonly
+    - bot.tool.result_status     # ok | empty | error
+  judgement:
+    - bot.verified               # 확인한 것 개수
+    - bot.unverified             # 못 한 것 개수
+    - bot.refuted                # 반박된 것 개수
+    - bot.confidence
+    - bot.severity               # 규칙 상한 적용 뒤 값
+    - bot.severity_raw           # 모델 원값
+    - bot.category
+    - bot.expected_source        # human | rule | previous_run
+  action:
+    - bot.proposed_action        # JSON {action, target, reason}, 실행 권한 없음
+    - bot.approval_status        # none | pending | approved | rejected | expired
+    - bot.approved_by
+    - bot.approval_bound_sha
+    - bot.approval_expires_at
+  cost:
+    - bot.cost_usd
+    - bot.latency_ms
+
+score:
+  finding_label: [true_positive, severity_overrated, false_positive, duplicate, insufficient_evidence, missed]
+  applied_before_merge: bool
+  outdated_7d: bool
+  human_rating: number
+  judge_score: number
+  judge_agreement: bool
+  helpful_reaction: bool
+  intervention_should_not_have: bool
+  answer_resolved: bool
+  answer_misleading: bool
+  assignee_accepted: bool
+  time_to_resolve_h: number
+  quiz_attempted: bool
+  quiz_correct: bool
+  issue_created: bool
+  p50_delta_ms: number
+  revert_or_fix_within_14d: bool
