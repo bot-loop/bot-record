@@ -89,7 +89,10 @@ package otelrecord
 
 const SemconvGenAI = "semantic-conventions-genai v0.1.0"
 
-type Options struct{ ExternalProviders []string }
+type Options struct {
+	ExternalProviders []string
+	Timeout           time.Duration // span 기록 대기 상한. 0 이하면 DefaultEmitTimeout(15초)
+}
 
 func Emit(ctx context.Context, tr trace.Tracer, r record.Run, opt Options) (trace.SpanContext, error)
 
@@ -157,6 +160,7 @@ return sdktrace.NewTracerProvider(
 - `WithBlocking`: 대기열이 차면 `Emit`이 자리가 날 때까지 기다림. 함수 주석에 이 대기를 적음
 - 대기의 대가: 수신기가 죽어 있고 span이 2048개를 넘으면 `Emit`이 길어짐. 5,001개를 닫힌 포트로 보낸 측정에서 175초 뒤 송신 실패로 끝남. 정상 수신기에서는 20,001개의 `Emit`이 0.2초(2026-12-22, 개발 노트북에서 한 번 측정)
 - 요청 하나의 상한은 `ExportConfig.Timeout`(기본 10초)
+- `Emit` 전체의 상한은 `Options.Timeout`(기본 15초, #33). 넘기면 `ErrEmitTimeout`을 돌려주고 막혀 있던 span 뒤의 단계와 루트는 끝내지 않음. 위 175초 측정은 상한을 두기 전 값
 - `bot-record`를 의존하는 저장소 다섯(`bot-approval`, `review-bot`, `deploy-check`, `ops-board`, `work-bot`)의 main에서 `NewProvider`를 부르는 코드는 없고 지금은 `botrecord-emit`만 씀. 봇 프로세스에서 쓰게 되면 `Timeout`을 줄이거나 `Emit`을 따로 돌림
 
 #### `record`: 원문 키 네 개 추가
@@ -170,7 +174,7 @@ return sdktrace.NewTracerProvider(
 
 #### `botrecord-emit`: 오류 처리기와 대기 상한
 
-- `run`의 시그니처를 `run(ctx, args, flushTimeout, stdin, stdout, stderr)`로 바꿈. `main`은 상수 `shutdownTimeout = 15 * time.Second`를 넘김
+- `run`의 시그니처를 `run(ctx, args, timeout, stdin, stdout, stderr)`로 바꿈. `main`은 상수 `sendTimeout = 15 * time.Second`를 넘기고 `Emit`과 `Shutdown`에 각각 상한으로 씀(#33)
 - 끝날 때 nil을 넣는 대신 `otel.GetErrorHandler()`로 받아 둔 이전 처리기를 되돌림
 - `otelrecord`의 기존 테스트에 있는 `otel.SetErrorHandler(nil)`도 같은 방식으로 고침
 
@@ -185,6 +189,7 @@ return sdktrace.NewTracerProvider(
 | 4xx 응답, 연결 거부 | 전역 오류 처리기로 보고 | 1 |
 | 수신기가 일부 거부(`partial_success`) | 전역 오류 처리기로 보고 | 1 |
 | `Shutdown` 시간 초과 | `Shutdown`이 `context.DeadlineExceeded`를 돌려줌 | 1 |
+| 대기열에 막혀 `Emit` 상한 초과 | `Emit`이 `ErrEmitTimeout` | 1 |
 | 정상 | 루트의 `SpanContext` | 0, `trace_id=… span_id=…` 출력 |
 
 - 종료 코드가 0이 아니면 stdout에 아무것도 쓰지 않음

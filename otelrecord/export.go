@@ -32,7 +32,8 @@ type ExportConfig struct {
 // 만든 TracerProvider는 받은 span을 버리지 않는다. 부모의 sampled 플래그와 OTEL_TRACES_SAMPLER에
 // 상관없이 모두 기록하고, 속성 개수와 값 길이를 제한하지 않는다.
 // 배치 대기열이 차면 span을 끝내는 쪽(Emit)이 자리가 날 때까지 기다린다.
-// 수신기가 응답하지 않는데 span이 대기열 크기(기본 2048)를 넘으면 그만큼 오래 걸린다.
+// 이 대기의 상한은 Emit의 Options.Timeout이다. 수신기가 응답하지 않고 span이
+// 대기열(기본 2048)과 전송 중인 배치(기본 512)를 넘으면 상한 뒤 ErrEmitTimeout이 난다.
 func NewProvider(ctx context.Context, c ExportConfig) (*sdktrace.TracerProvider, error) {
 	if c.ServiceName == "" {
 		return nil, errors.New("ServiceName이 필요함")

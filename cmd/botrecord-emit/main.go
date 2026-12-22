@@ -18,15 +18,15 @@ import (
 	"github.com/bot-loop/bot-record/record"
 )
 
-// shutdownTimeout은 남은 span을 내보내며 기다리는 상한이다.
-const shutdownTimeout = 15 * time.Second
+// sendTimeout은 Emit의 대기와 남은 span 내보내기에 각각 두는 상한이다.
+const sendTimeout = 15 * time.Second
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], shutdownTimeout, os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(run(context.Background(), os.Args[1:], sendTimeout, os.Stdin, os.Stdout, os.Stderr))
 }
 
 // run은 종료 코드를 돌려준다. 0: 송신 성공, 1: 송신 오류, 2: 옵션·입력·검사 오류.
-func run(ctx context.Context, args []string, flushTimeout time.Duration, stdin io.Reader, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, timeout time.Duration, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("botrecord-emit", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	endpoint := fs.String("endpoint", "", "OTLP HTTP traces 주소(경로 포함). 인증 헤더는 OTEL_EXPORTER_OTLP_TRACES_HEADERS로 넘김")
@@ -71,17 +71,17 @@ func run(ctx context.Context, args []string, flushTimeout time.Duration, stdin i
 	}))
 	defer otel.SetErrorHandler(prev)
 
-	sc, emitErr := otelrecord.Emit(ctx, tp.Tracer("botrecord-emit"), r, otelrecord.Options{ExternalProviders: providers})
-	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
+	sc, emitErr := otelrecord.Emit(ctx, tp.Tracer("botrecord-emit"), r, otelrecord.Options{ExternalProviders: providers, Timeout: timeout})
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	shutErr := tp.Shutdown(sctx)
-	if emitErr != nil {
+	if emitErr != nil && !errors.Is(emitErr, otelrecord.ErrEmitTimeout) {
 		say(stderr, "%v\n", emitErr)
 		return 2
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if err := errors.Join(append(sendErrs, shutErr)...); err != nil {
+	if err := errors.Join(append(sendErrs, emitErr, shutErr)...); err != nil {
 		say(stderr, "송신 실패: %v\n", err)
 		return 1
 	}
