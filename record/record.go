@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -66,6 +67,10 @@ const (
 	ApprovalBoundSHA  = "bot.approval_bound_sha"
 	ApprovalExpiresAt = "bot.approval_expires_at" // RFC 3339 문자열
 
+	ProposalID        = "bot.proposal_id"         // 승인 문서의 proposal_id
+	ActionTypeVersion = "bot.action_type_version" // 액션 유형 정의 버전
+	Refusal           = "bot.refusal"             // 거부 코드
+
 	CostUSD   = "bot.cost_usd"
 	LatencyMs = "bot.latency_ms"
 )
@@ -104,6 +109,16 @@ var stringKeys = []string{
 	Severity, SeverityRaw, ExpectedSource,
 	ProposedActionKey, ApprovalStatus, ApprovedBy, ApprovalBoundSHA, ApprovalExpiresAt,
 	ToolName, ToolResultStatus, Category, InputRef, OutputRef,
+	ProposalID, ActionTypeVersion, Refusal,
+}
+
+// 문자열 속성 가운데 형식이 정해진 것.
+var formats = map[string]*regexp.Regexp{
+	// 승인 문서 검증기(bot-guard)의 조건: 1~128바이트, 제어 문자 없음.
+	ProposalID:        regexp.MustCompile(`^[^\x00-\x1f\x7f-\x{9f}]+$`),
+	ActionTypeVersion: regexp.MustCompile(`^[0-9a-f]{16}$`),
+	// 코드 하나이거나 validation:<검증 id>. 값이 섞인 오류 문구를 거른다.
+	Refusal: regexp.MustCompile(`^(validation:)?[a-z][a-z0-9_]*$`),
 }
 
 // Span은 봇 실행 한 번의 사실이다.
@@ -214,6 +229,12 @@ func checkValue(k string, v any) error {
 			if _, err := time.Parse(time.RFC3339, str); err != nil {
 				return fmt.Errorf("%s 값이 RFC 3339 형식이 아님: %q", k, str)
 			}
+		}
+		if re, ok := formats[k]; ok && !re.MatchString(str) {
+			return fmt.Errorf("%s 값 형식이 틀림: %q", k, str)
+		}
+		if k == ProposalID && len(str) > 128 {
+			return fmt.Errorf("%s 값이 128바이트 초과: %d바이트", k, len(str))
 		}
 	default:
 		switch v.(type) {

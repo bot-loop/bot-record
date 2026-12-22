@@ -56,6 +56,9 @@ span:
     - bot.approved_by
     - bot.approval_bound_sha
     - bot.approval_expires_at
+    - bot.proposal_id            # 승인 문서의 proposal_id, 1~128바이트, 제어 문자 없음
+    - bot.action_type_version    # 액션 유형 정의 버전, 16진 소문자 16자
+    - bot.refusal                # 거부 코드, snake_case 또는 validation:<id>
   cost:
     - bot.cost_usd
     - bot.latency_ms
