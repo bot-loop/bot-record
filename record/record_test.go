@@ -170,3 +170,21 @@ func TestValidate_ErrorOrderStable(t *testing.T) {
 		}
 	}
 }
+
+// 목록은 contentKeys를 읽지 않고 따로 적는다. 목록에서 키가 빠지면 실패해야 한다.
+func TestValidate_ContentKeys(t *testing.T) {
+	for _, k := range []string{
+		"gen_ai.input.messages", "gen_ai.output.messages", "gen_ai.system_instructions",
+		"gen_ai.tool.definitions", "gen_ai.prompt.variables",
+		"gen_ai.tool.call.arguments", "gen_ai.tool.call.result",
+		"gen_ai.prompt", "gen_ai.completion",
+		"gen_ai.retrieval.documents", "gen_ai.retrieval.query.text",
+		"gen_ai.memory.records", "gen_ai.memory.query.text",
+	} {
+		s := valid()
+		s[k] = "원문"
+		if err := s.Validate(nil); err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("원문 속성 %s를 통과시킴: %v", k, err)
+		}
+	}
+}
