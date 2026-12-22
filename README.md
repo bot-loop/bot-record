@@ -51,11 +51,14 @@
 
 ```sh
 go run ./cmd/reconcile-daily -expect expect.json -calls-dir DIR -traces-file FILE [-day YYYY-MM-DD] [-json]
+go run ./cmd/reconcile-daily -expect expect.json -calls-dir DIR -traces langfuse [-day YYYY-MM-DD] [-json]
 ```
 
 - 하루는 UTC `[00:00Z, 다음 날 00:00Z)`이고 `-day` 기본값은 UTC 기준 어제다.
 - 호출 수는 그날 호출 기록에 나온 서로 다른 `trace_id` 수다. 재시도는 같은 trace에 붙는다.
 - 예시 입력은 `cmd/reconcile-daily/testdata/`에 있다.
+- `-traces langfuse`는 환경 변수 `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`로 Observations API v2를 읽어 루트 observation의 `traceName`별 서로 다른 `traceId` 수를 센다. `-traces-file`과는 함께 쓸 수 없다(종료 코드 2). 평문 http는 루프백 주소에만 허용한다.
+- 페이지가 50개를 넘으면 잘린 수로 대사하지 않고 오류로 끝낸다. 429는 `Retry-After`만큼 한 번 기다려 다시 시도한다.
 
 ## 로컬 Collector 확인
 
@@ -88,7 +91,9 @@ go test -race ./...
 - 확인: `sfjournal/`, `cmd/sfjournal-convert` 단위 테스트. 가드(읽기 전용, 경로 `?`·`#` 거부, 열·표 없음, 모르는 outcome 멈춤, 끝나지 않은 실행 제외, timeout 대응, 검사 실패 기록, 옵션 검사, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다. 실제 저널 세 개 복사본 변환 결과는 `docs/sf-journal-mapping.md`.
 - 확인: `baseline/`, `cmd/baseline` 단위 테스트(GitHub는 가짜 서버). 가드(소진 원인 다섯, interrupted·미종료 제외, 마지막 published 선택, same·changed 분모, 빈 값 제외, 병합·닫힘 일감, 표본 없음 표기, 봇·PENDING 제외, 로그인 없는 커밋 이름 판정, 쪽 넘기기, HTTP 오류, 조회 실패 제외)를 하나씩 빼면 테스트가 실패하는지도 확인했다. 실제 저널 복사본 측정 결과는 `docs/baseline.md`.
 - 못 함: 저널이 WAL 모드로 쓰이는 중일 때의 읽기 전용 열기(복사본으로만 확인), 저널 자동 복사.
-- 못 함: Langfuse에서 trace 수 읽기(#21), 예약 실행·알림, 봇 쪽 `callog.Append` 연동.
+- 확인: `langfuse/`, `reconcile/langfuse.go`, `cmd/reconcile-daily` 단위 테스트(httptest 녹화 응답). 가드(traceId 중복 제거, 끝 시각 이상 제외, 빈 페이지의 커서, 페이지 상한, 429 한 번만 재시도, 비 2xx 오류, 요청 쿼리, 인증, 평문 원격 http·키 없음 거부, `-traces-file` 동시 사용·환경 변수 없음 종료 코드 2)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
+- 확인: 로컬 Langfuse에 `botrecord-emit`으로 하루 3건을 넣고 호출 기록과 대사해 일치(종료 코드 0), 호출 기록에만 1줄을 더 넣어 `mismatch calls=4 traces=3`(종료 코드 1)을 봤다. 같은 요청이 한 번 422(`Request timed out`)를 받고 다음에 200이 된 적이 있다. 이 경우 수집 실패로 보고 종료 코드 1이며 자동 재시도는 하지 않는다.
+- 못 함: 예약 실행·알림, 봇 쪽 `callog.Append` 연동, 회사 Langfuse 대사(#2 결정 뒤), 자체 운영 v3 지원.
 - 확인: `otelrecord/export.go`, `cmd/botrecord-emit` 단위 테스트(httptest가 protobuf 본문·헤더 수신, 400 보고, 종료 코드). 가드(스킴, 경로, 평문 원격, ServiceName, 헤더, 오류 처리기, traceparent)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 확인: 로컬 Collector 0.167.0(Docker)에 span 3건 송신, debug 출력에서 `bot.id`, `gen_ai.operation.name`, `execute_tool read_file` 자식 span 확인. 로컬 Langfuse에도 송신해 v2 observations로 AGENT·TOOL·GENERATION 3건과 부모 관계를 다시 읽었다. 잘못된 인증은 401로 종료 코드 1, Collector가 없으면 약 10초 뒤 종료 코드 1.
 - 못 함: `Shutdown` 자체가 오류를 돌려주는 경로(15초 제한 초과)의 테스트, 원격 https 서버 송신, 재전송 대기열.

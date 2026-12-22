@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -184,5 +186,58 @@ func TestRunJSON(t *testing.T) {
 	}
 	if got.OK || got.Day != "2026-12-22" || len(got.Problems) != 1 || got.Problems[0].Kind != "mismatch" || len(got.Errors) != 0 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRunLangfuseOptions(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		env  map[string]string
+	}{
+		{"파일 인자와 함께 씀", []string{"-traces", "langfuse", "-traces-file", "x.json"}, map[string]string{"LANGFUSE_BASE_URL": "http://127.0.0.1:1", "LANGFUSE_PUBLIC_KEY": "a", "LANGFUSE_SECRET_KEY": "b"}},
+		{"환경 변수 없음", []string{"-traces", "langfuse"}, nil},
+		{"키 하나 없음", []string{"-traces", "langfuse"}, map[string]string{"LANGFUSE_BASE_URL": "http://127.0.0.1:1", "LANGFUSE_PUBLIC_KEY": "a"}},
+		{"모르는 출처", []string{"-traces", "sqlite"}, nil},
+		{"file인데 파일 없음", []string{"-traces", "file"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, k := range []string{"LANGFUSE_BASE_URL", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"} {
+				t.Setenv(k, tt.env[k])
+			}
+			dir := copyTestdata(t)
+			args := append([]string{"-expect", dir + "/expect.json", "-calls-dir", dir + "/calls", "-day", "2026-12-22"}, tt.args...)
+			if code := run(context.Background(), args, time.Now, io.Discard, io.Discard); code != 2 {
+				t.Fatalf("종료 코드 %d, want 2", code)
+			}
+		})
+	}
+}
+
+func TestRunLangfuse(t *testing.T) {
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+		// review 호출 기록은 5건인데 Langfuse에는 4건만 있다.
+		rows := make([]string, 0, 4)
+		for _, id := range []string{"a", "b", "c", "d"} {
+			rows = append(rows, `{"traceId":"`+id+`","traceName":"review","startTime":"2026-12-22T01:00:00.000Z"}`)
+		}
+		_, _ = w.Write([]byte(`{"data":[` + strings.Join(rows, ",") + `],"meta":{}}`))
+	}))
+	defer srv.Close()
+	t.Setenv("LANGFUSE_BASE_URL", srv.URL)
+	t.Setenv("LANGFUSE_PUBLIC_KEY", "pk")
+	t.Setenv("LANGFUSE_SECRET_KEY", "sk")
+	dir := copyTestdata(t)
+	var stdout bytes.Buffer
+	args := []string{"-expect", dir + "/expect.json", "-calls-dir", dir + "/calls", "-traces", "langfuse", "-day", "2026-12-22"}
+	code := run(context.Background(), args, time.Now, &stdout, io.Discard)
+	if code != 1 || !strings.Contains(stdout.String(), "mismatch bot=review calls=5 traces=4") {
+		t.Fatalf("code %d, out %q", code, stdout.String())
+	}
+	if !strings.Contains(gotQuery, "isRootObservation=true") {
+		t.Errorf("쿼리 %q", gotQuery)
 	}
 }

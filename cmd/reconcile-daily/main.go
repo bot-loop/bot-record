@@ -6,12 +6,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"time"
 
+	"github.com/bot-loop/bot-record/langfuse"
 	"github.com/bot-loop/bot-record/reconcile"
 )
 
@@ -24,14 +26,19 @@ func run(ctx context.Context, args []string, now func() time.Time, stdout, stder
 	fs.SetOutput(stderr)
 	expectPath := fs.String("expect", "", "기대 봇 목록 JSON 파일")
 	callsDir := fs.String("calls-dir", "", "호출 기록 폴더")
-	tracesFile := fs.String("traces-file", "", "trace 수 JSON 파일")
+	tracesSrc := fs.String("traces", "file", "trace 수 출처: file 또는 langfuse(LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY 환경 변수)")
+	tracesFile := fs.String("traces-file", "", "trace 수 JSON 파일(-traces file일 때)")
 	dayArg := fs.String("day", "", "대사할 UTC 날짜 YYYY-MM-DD(기본: 어제)")
 	asJSON := fs.Bool("json", false, "JSON으로 출력")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *expectPath == "" || *callsDir == "" || *tracesFile == "" {
-		return usageError(stderr, "-expect, -calls-dir, -traces-file이 필요함")
+	if *expectPath == "" || *callsDir == "" {
+		return usageError(stderr, "-expect, -calls-dir가 필요함")
+	}
+	traces, err := tracesSource(*tracesSrc, *tracesFile)
+	if err != nil {
+		return usageError(stderr, err)
 	}
 	if *dayArg == "" {
 		*dayArg = now().UTC().AddDate(0, 0, -1).Format(time.DateOnly)
@@ -45,7 +52,7 @@ func run(ctx context.Context, args []string, now func() time.Time, stdout, stder
 		return usageError(stderr, err)
 	}
 
-	report, errs := reconcile.Collect(ctx, day, expect, reconcile.CallLog{Dir: *callsDir}, reconcile.FileTraces{Path: *tracesFile})
+	report, errs := reconcile.Collect(ctx, day, expect, reconcile.CallLog{Dir: *callsDir}, traces)
 	if *asJSON {
 		err = writeJSON(stdout, report, errs)
 	} else {
@@ -58,6 +65,31 @@ func run(ctx context.Context, args []string, now func() time.Time, stdout, stder
 		return 1
 	}
 	return 0
+}
+
+func tracesSource(src, file string) (reconcile.TraceCounter, error) {
+	switch src {
+	case "file":
+		if file == "" {
+			return nil, errors.New("-traces file에는 -traces-file이 필요함")
+		}
+		return reconcile.FileTraces{Path: file}, nil
+	case "langfuse":
+		if file != "" {
+			return nil, errors.New("-traces langfuse와 -traces-file은 함께 쓸 수 없음")
+		}
+		c := &langfuse.Client{
+			BaseURL:   os.Getenv("LANGFUSE_BASE_URL"),
+			PublicKey: os.Getenv("LANGFUSE_PUBLIC_KEY"),
+			SecretKey: os.Getenv("LANGFUSE_SECRET_KEY"),
+		}
+		if c.BaseURL == "" || c.PublicKey == "" || c.SecretKey == "" {
+			return nil, errors.New("-traces langfuse에는 LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY 환경 변수가 필요함")
+		}
+		return reconcile.LangfuseTraces{Client: c}, nil
+	default:
+		return nil, fmt.Errorf("-traces는 file 또는 langfuse여야 함: %q", src)
+	}
 }
 
 // usageError는 stderr에 원인을 적고 인자·입력 오류 종료 코드를 돌려준다. 진단 출력이 막혀도 할 수 있는 일이 없어 쓰기 오류는 버린다.
