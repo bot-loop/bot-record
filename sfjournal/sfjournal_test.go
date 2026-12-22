@@ -87,6 +87,14 @@ func TestOpen(t *testing.T) {
 			t.Fatalf("factory_version이 든 오류가 필요함: %v", err)
 		}
 	})
+	t.Run("settled·merged_head 없음", func(t *testing.T) {
+		old := strings.Replace(runsDDL, "settled     TEXT    NOT NULL DEFAULT '',\n", "", 1)
+		old = strings.Replace(old, "merged_head TEXT    NOT NULL DEFAULT '',\n", "", 1)
+		_, err := Open(newJournal(t, old, stepsDDL))
+		if err == nil || !strings.Contains(err.Error(), "settled") || !strings.Contains(err.Error(), "merged_head") {
+			t.Fatalf("settled, merged_head가 든 오류가 필요함: %v", err)
+		}
+	})
 	t.Run("열 여러 개 없음", func(t *testing.T) {
 		noModel := strings.Replace(stepsDDL, "model       TEXT    NOT NULL DEFAULT '',\n", "", 1)
 		noModel = strings.Replace(noModel, "prompt_sha  TEXT    NOT NULL DEFAULT ''", "x TEXT", 1)
@@ -141,7 +149,7 @@ func TestRead(t *testing.T) {
 	}
 	for _, q := range []string{
 		`INSERT INTO runs (id, task_id, title, started_at, ended_at, outcome, cause, url, cost_micros) VALUES (2, 'b', 'T2', 20, NULL, '', '', '', 0)`,
-		`INSERT INTO runs (id, task_id, title, started_at, ended_at, outcome, cause, url, cost_micros, pushed_sha, merge_sha, factory_version) VALUES (1, 'a', 'T1', 10, 15, 'failed', 'timeout', 'u', 7, 'p', 'm', 'v1')`,
+		`INSERT INTO runs (id, task_id, title, started_at, ended_at, outcome, cause, url, cost_micros, pushed_sha, merge_sha, factory_version, settled, merged_head) VALUES (1, 'a', 'T1', 10, 15, 'failed', 'timeout', 'u', 7, 'p', 'm', 'v1', 'merged', 'same')`,
 		`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at, model) VALUES (1, 1, 's2', 0, '', 11, 12, 'm')`,
 		`INSERT INTO steps (run_id, attempt, name, ok, detail, started_at, ended_at) VALUES (1, 1, 's1', 1, '', 12, 13)`,
 	} {
@@ -163,7 +171,7 @@ func TestRead(t *testing.T) {
 		t.Fatalf("id 순이어야 함: %+v", runs)
 	}
 	if r := runs[0]; r.Outcome != "failed" || r.Cause != "timeout" || !r.EndedAt.Valid || r.EndedAt.Int64 != 15 ||
-		r.CostMicros != 7 || r.PushedSHA != "p" || r.MergeSHA != "m" || r.FactoryVersion != "v1" {
+		r.CostMicros != 7 || r.PushedSHA != "p" || r.MergeSHA != "m" || r.FactoryVersion != "v1" || r.Settled != "merged" || r.MergedHead != "same" {
 		t.Fatalf("열 값이 어긋남: %+v", r)
 	}
 	if runs[1].EndedAt.Valid {

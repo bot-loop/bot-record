@@ -25,6 +25,8 @@ type RunRow struct {
 	PushedSHA      string
 	MergeSHA       string
 	FactoryVersion string
+	Settled        string // 검토 요청의 결말: merged, closed, 아직이면 빈 값
+	MergedHead     string // 병합 때 머리 커밋이 검토 때와 같은지: same, changed, 모르면 빈 값
 }
 
 // StepRow는 steps 표에서 변환에 쓰는 열이다.
@@ -42,7 +44,7 @@ type StepRow struct {
 
 var runColumns = []string{
 	"id", "task_id", "title", "started_at", "ended_at", "outcome", "cause", "attempts",
-	"url", "cost_micros", "pushed_sha", "merge_sha", "factory_version",
+	"url", "cost_micros", "pushed_sha", "merge_sha", "factory_version", "settled", "merged_head",
 }
 
 var stepColumns = []string{
@@ -113,7 +115,7 @@ func ReadRuns(ctx context.Context, db *sql.DB) ([]RunRow, error) {
 	for rows.Next() {
 		var r RunRow
 		if err := rows.Scan(&r.ID, &r.TaskID, &r.Title, &r.StartedAt, &r.EndedAt, &r.Outcome, &r.Cause, &r.Attempts,
-			&r.URL, &r.CostMicros, &r.PushedSHA, &r.MergeSHA, &r.FactoryVersion); err != nil {
+			&r.URL, &r.CostMicros, &r.PushedSHA, &r.MergeSHA, &r.FactoryVersion, &r.Settled, &r.MergedHead); err != nil {
 			return nil, fmt.Errorf("runs 읽기 실패: %w", err)
 		}
 		out = append(out, r)

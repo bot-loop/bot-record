@@ -40,6 +40,8 @@
 | `cmd/reconcile-daily` | 일일 대사 명령. 문제나 수집 오류가 있으면 종료 코드 1, 인자 오류는 2 | 코드 |
 | `sfjournal/` | software-factory SQLite 저널을 읽기 전용으로 읽어 `record.Run`으로 바꿈. 대응표는 `docs/sf-journal-mapping.md` | 코드 |
 | `cmd/sfjournal-convert` | 저널 변환·검사 명령. 검사 실패가 있으면 종료 코드 1, 옵션·저널 열기·모르는 outcome은 2 | 코드 |
+| `baseline/` | 기준선 지표 계산(재시도 소진율, 무수정 머지율, 티켓당 사람 개입). 값과 정의는 `docs/baseline.md` | 코드 |
+| `cmd/baseline` | 저널 복사본과 GitHub에서 기준선 표를 출력 | 코드 |
 | `schema/bot-record.yaml` | 기록 스키마 원본 | 0단계 |
 | `areas/01-review` ~ `areas/09-virtual-users` | 단계별 설계, 끝 조건, 지킬 것 | 설계 |
 | `docs/` | 단계 계획, 스키마 설명, 지표, 위험, 출처 | 설계 |
@@ -83,6 +85,7 @@ go test -race ./...
 - 확인: `callog/`, `cmd/reconcile-daily` 단위 테스트. 가드(trace 중복 제거, 파일 없음·다른 날·깨진 줄 오류, nil을 빈 맵으로, 수집 실패 시 nil 전달, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 못 함: 그날 호출 기록 파일이 없으면 수집 실패로 보므로, 호출형 봇(`min_runs: 0`)만 있어 아무 일도 없는 날에도 실패가 난다. 운영 뒤 거짓 경보가 잦으면 다시 정한다.
 - 확인: `sfjournal/`, `cmd/sfjournal-convert` 단위 테스트. 가드(읽기 전용, 경로 `?`·`#` 거부, 열·표 없음, 모르는 outcome 멈춤, 끝나지 않은 실행 제외, timeout 대응, 검사 실패 기록, 옵션 검사, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다. 실제 저널 세 개 복사본 변환 결과는 `docs/sf-journal-mapping.md`.
+- 확인: `baseline/`, `cmd/baseline` 단위 테스트(GitHub는 가짜 서버). 가드(소진 원인 다섯, interrupted·미종료 제외, 마지막 published 선택, same·changed 분모, 빈 값 제외, 병합·닫힘 일감, 표본 없음 표기, 봇·PENDING 제외, 로그인 없는 커밋 이름 판정, 쪽 넘기기, HTTP 오류, 조회 실패 제외)를 하나씩 빼면 테스트가 실패하는지도 확인했다. 실제 저널 복사본 측정 결과는 `docs/baseline.md`.
 - 못 함: 저널이 WAL 모드로 쓰이는 중일 때의 읽기 전용 열기(복사본으로만 확인), 저널 자동 복사.
 - 못 함: Langfuse에서 trace 수 읽기(#21), 예약 실행·알림, 봇 쪽 `callog.Append` 연동.
 - 확인: `otelrecord/export.go`, `cmd/botrecord-emit` 단위 테스트(httptest가 protobuf 본문·헤더 수신, 400 보고, 종료 코드). 가드(스킴, 경로, 평문 원격, ServiceName, 헤더, 오류 처리기, traceparent)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
