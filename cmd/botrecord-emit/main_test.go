@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -13,6 +14,9 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel"
+
+	"github.com/bot-loop/bot-record/otelrecord"
+	"github.com/bot-loop/bot-record/record"
 )
 
 func TestRun(t *testing.T) {
@@ -57,7 +61,7 @@ func TestRun(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := run(context.Background(), tc.args, shutdownTimeout, strings.NewReader(tc.stdin), &stdout, &stderr)
+			code := run(context.Background(), tc.args, sendTimeout, strings.NewReader(tc.stdin), &stdout, &stderr)
 			if code != tc.wantCode {
 				t.Fatalf("종료 코드 = %d, 기대 %d\nstderr: %s", code, tc.wantCode, stderr.String())
 			}
@@ -87,7 +91,7 @@ func TestRun_TraceParentKeepsTrace(t *testing.T) {
 	code := run(context.Background(),
 		[]string{"-endpoint", srv.URL + "/v1/traces", "-service", "t",
 			"-traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"},
-		shutdownTimeout, bytes.NewReader(good), &stdout, &stderr)
+		sendTimeout, bytes.NewReader(good), &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("종료 코드 %d: %s", code, stderr.String())
 	}
@@ -120,6 +124,50 @@ func TestRun_ShutdownTimeout(t *testing.T) {
 	}
 }
 
+// 응답 없는 수신기에 대기열과 배치를 넘는 span을 보내면 Emit이 상한에서 끝나고 송신 오류가 된다.
+func TestRun_EmitTimeout(t *testing.T) {
+	good, err := os.ReadFile("testdata/run.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r record.Run
+	if err := json.Unmarshal(good, &r); err != nil {
+		t.Fatal(err)
+	}
+	step := record.Step{Name: "step", Start: r.Start, End: r.End}
+	r.Steps = make([]record.Step, 3000)
+	for i := range r.Steps {
+		r.Steps[i] = step
+	}
+	big, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	var stdout, stderr bytes.Buffer
+	begin := time.Now()
+	code := run(context.Background(), []string{"-endpoint", srv.URL + "/v1/traces", "-service", "t"},
+		200*time.Millisecond, bytes.NewReader(big), &stdout, &stderr)
+	if took := time.Since(begin); took > 5*time.Second {
+		t.Errorf("run이 %s 걸림", took)
+	}
+	if code != 1 {
+		t.Fatalf("종료 코드 = %d, 기대 1\nstderr: %s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout이 비어야 함: %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), otelrecord.ErrEmitTimeout.Error()) {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+}
+
 // 전역 오류 처리기를 바꾸므로 t.Parallel()을 쓰지 않는다.
 func TestRun_RestoresErrorHandler(t *testing.T) {
 	good, err := os.ReadFile("testdata/run.json")
@@ -138,7 +186,7 @@ func TestRun_RestoresErrorHandler(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	if code := run(context.Background(), []string{"-endpoint", srv.URL + "/v1/traces", "-service", "t"},
-		shutdownTimeout, bytes.NewReader(good), &stdout, &stderr); code != 0 {
+		sendTimeout, bytes.NewReader(good), &stdout, &stderr); code != 0 {
 		t.Fatalf("종료 코드 %d: %s", code, stderr.String())
 	}
 	probe := errors.New("probe")

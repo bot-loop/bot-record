@@ -40,9 +40,24 @@ func TestRenamedApplied(t *testing.T) {
 	noAttr(t, root, "bot.task_key")
 }
 
+var semconvName = regexp.MustCompile(`^(gen_ai|langfuse)\.[a-z0-9_.]+$`)
+
+func TestSemconvNamePattern(t *testing.T) {
+	for v, want := range map[string]bool{
+		"gen_ai.x2":                 true,
+		"gen_ai.usage.input_tokens": true,
+		"langfuse.v4.trace":         true,
+		"bot.x2":                    false,
+		"gen_ai.":                   false,
+	} {
+		if got := semconvName.MatchString(v); got != want {
+			t.Errorf("%q = %v, 기대 %v", v, got, want)
+		}
+	}
+}
+
 // 규약 이름은 변환 계층(semconv.go)과 record의 속성 정의(record.go)에만 적는다.
 func TestSemconvNamesInOneFile(t *testing.T) {
-	name := regexp.MustCompile(`^(gen_ai|langfuse)\.[a-z_.]+$`)
 	found := map[string]int{"otelrecord/semconv.go": 0, "record/record.go": 0}
 	root := ".."
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -74,7 +89,7 @@ func TestSemconvNamesInOneFile(t *testing.T) {
 				return true
 			}
 			v, err := strconv.Unquote(lit.Value)
-			if err != nil || !name.MatchString(v) {
+			if err != nil || !semconvName.MatchString(v) {
 				return true
 			}
 			if _, ok := found[rel]; !ok {

@@ -89,6 +89,7 @@ go run ./cmd/botrecord-emit -endpoint http://127.0.0.1:4318/v1/traces -service b
 - `botrecord-emit`은 처리기로 오류를 모아 종료 코드 1로 낸다
 - 이 패키지를 직접 쓰는 쪽도 `otel.SetErrorHandler`를 걸어야 실패를 알 수 있다
 - `NewProvider`는 모든 span을 기록하고, 배치 대기열이 차면 `Emit`이 자리가 날 때까지 기다린다
+- 이 대기의 상한은 `Options.Timeout`(기본 15초)이다. 넘기면 `Emit`이 `ErrEmitTimeout`을 돌려주고 남은 span은 끝내지 않는다. `botrecord-emit`은 종료 코드 1로 낸다
 
 ## 검증
 
@@ -114,6 +115,7 @@ go test -race ./...
 - `NewProvider`의 전송 보장(sampled 플래그 `00` 부모, `OTEL_TRACES_SAMPLER=always_off`, 대기열 4에 span 1001개, 속성 개수·길이 제한 환경 변수)과 수신한 protobuf의 이름·값·부모, 원문 키 13개 거부, 규약 이름을 두 파일에만 두는 검사, `botrecord-emit`의 `Shutdown` 시간 초과와 오류 처리기 복원 테스트. 가드를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 로컬 Collector 0.167.0에 `botrecord-emit`을 두 번(둘째는 sampled 플래그 `00`인 `-traceparent`) 실행해 span 6개 수신, 그중 3개가 넘긴 trace ID인 것을 확인.
 - `bot.config_hash`·`bot.input_source`·`bot.human_review_ms` 검사, 교정 판정(`CorrectedWithin`), 평균·중앙값·최댓값 출력의 단위 테스트(고정 데이터).
+- 응답 없는 수신기에 span 3000개를 보낼 때 `Emit`의 상한, 상한 뒤 남은 span을 끝내지 않는 것, `botrecord-emit` 종료 코드 1, 숫자가 든 규약 이름 검사의 단위 테스트.
 - 30일·90일 창 경계와 `DecodeRun`의 잘못된 UTF-8·짝 없는 서로게이트 거부. 창 길이를 바꾸거나 거부를 빼면 테스트가 실패하는지도 확인했다.
 
 ### 못 한 것
