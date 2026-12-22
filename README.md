@@ -33,6 +33,8 @@
 |---|---|---|
 | `record/` | 봇 공통 기록: span 속성 키, 레코드 검사, 제안 형식, 판정 라벨 | 코드 |
 | `otelrecord/` | `record.Run`을 OTel span 트리로 기록, GenAI·Langfuse 속성 이름 대응, traceparent 전파 | 코드 |
+| `cmd/botrecord-emit` | JSON 실행 기록 한 건을 OTLP HTTP/protobuf로 보냄. 송신 오류는 종료 코드 1, 입력·검사 오류는 2 | 코드 |
+| `deploy/collector/` | 로컬 확인용 OTel Collector 설정(OTLP HTTP 수신, debug 출력) | 코드 |
 | `reconcile/` | 일일 대사: 불일치, 침묵, 등록 안 된 봇, 수집 멈춤 | 코드 |
 | `callog/` | 봇이 실행마다 남기는 호출 기록(`<날짜>.jsonl`, UTC 하루 한 파일)과 봇별 trace 수 세기 | 코드 |
 | `cmd/reconcile-daily` | 일일 대사 명령. 문제나 수집 오류가 있으면 종료 코드 1, 인자 오류는 2 | 코드 |
@@ -52,6 +54,20 @@ go run ./cmd/reconcile-daily -expect expect.json -calls-dir DIR -traces-file FIL
 - 호출 수는 그날 호출 기록에 나온 서로 다른 `trace_id` 수다. 재시도는 같은 trace에 붙는다.
 - 예시 입력은 `cmd/reconcile-daily/testdata/`에 있다.
 
+## 로컬 Collector 확인
+
+```sh
+docker run --rm -p 127.0.0.1:4318:4318 \
+  -v "$PWD/deploy/collector/config.yaml:/etc/otelcol/config.yaml:ro" \
+  otel/opentelemetry-collector:0.167.0 --config=/etc/otelcol/config.yaml
+go run ./cmd/botrecord-emit -endpoint http://127.0.0.1:4318/v1/traces -service bot-record-dev < cmd/botrecord-emit/testdata/run.json
+# Collector 출력에서 bot.id, gen_ai.operation.name, execute_tool 자식 span 확인
+```
+
+- 엔드포인트는 경로까지 적는다. 평문 `http`는 루프백 주소에만 허용한다.
+- 인증 헤더는 명령줄 인자로 받지 않고 `OTEL_EXPORTER_OTLP_TRACES_HEADERS`로 넘긴다.
+- `otlptracehttp`는 송신 실패(4xx·연결 거부)를 `Shutdown` 반환값으로 알리지 않고 전역 오류 처리기로만 보고한다. 그래서 `botrecord-emit`이 처리기로 오류를 모아 종료 코드 1로 낸다. 이 패키지를 직접 쓰는 쪽도 `otel.SetErrorHandler`를 걸어야 실패를 알 수 있다.
+
 ## 검증
 
 ```sh
@@ -69,4 +85,7 @@ go test -race ./...
 - 확인: `sfjournal/`, `cmd/sfjournal-convert` 단위 테스트. 가드(읽기 전용, 경로 `?`·`#` 거부, 열·표 없음, 모르는 outcome 멈춤, 끝나지 않은 실행 제외, timeout 대응, 검사 실패 기록, 옵션 검사, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다. 실제 저널 세 개 복사본 변환 결과는 `docs/sf-journal-mapping.md`.
 - 못 함: 저널이 WAL 모드로 쓰이는 중일 때의 읽기 전용 열기(복사본으로만 확인), 저널 자동 복사.
 - 못 함: Langfuse에서 trace 수 읽기(#21), 예약 실행·알림, 봇 쪽 `callog.Append` 연동.
-- 못 함: Langfuse·OTel Collector 실제 연결, 재채점 작업, 1~9단계 구현.
+- 확인: `otelrecord/export.go`, `cmd/botrecord-emit` 단위 테스트(httptest가 protobuf 본문·헤더 수신, 400 보고, 종료 코드). 가드(스킴, 경로, 평문 원격, ServiceName, 헤더, 오류 처리기, traceparent)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
+- 확인: 로컬 Collector 0.167.0(Docker)에 span 3건 송신, debug 출력에서 `bot.id`, `gen_ai.operation.name`, `execute_tool read_file` 자식 span 확인. 로컬 Langfuse에도 송신해 v2 observations로 AGENT·TOOL·GENERATION 3건과 부모 관계를 다시 읽었다. 잘못된 인증은 401로 종료 코드 1, Collector가 없으면 약 10초 뒤 종료 코드 1.
+- 못 함: `Shutdown` 자체가 오류를 돌려주는 경로(15초 제한 초과)의 테스트, 원격 https 서버 송신, 재전송 대기열.
+- 못 함: 회사 Langfuse 연결(인증 값은 #2 결정 뒤), 재채점 작업, 1~9단계 구현.
