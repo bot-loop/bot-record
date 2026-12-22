@@ -36,6 +36,8 @@
 | `reconcile/` | 일일 대사: 불일치, 침묵, 등록 안 된 봇, 수집 멈춤 | 코드 |
 | `callog/` | 봇이 실행마다 남기는 호출 기록(`<날짜>.jsonl`, UTC 하루 한 파일)과 봇별 trace 수 세기 | 코드 |
 | `cmd/reconcile-daily` | 일일 대사 명령. 문제나 수집 오류가 있으면 종료 코드 1, 인자 오류는 2 | 코드 |
+| `sfjournal/` | software-factory SQLite 저널을 읽기 전용으로 읽어 `record.Run`으로 바꿈. 대응표는 `docs/sf-journal-mapping.md` | 코드 |
+| `cmd/sfjournal-convert` | 저널 변환·검사 명령. 검사 실패가 있으면 종료 코드 1, 옵션·저널 열기·모르는 outcome은 2 | 코드 |
 | `schema/bot-record.yaml` | 기록 스키마 원본 | 0단계 |
 | `areas/01-review` ~ `areas/09-virtual-users` | 단계별 설계, 끝 조건, 지킬 것 | 설계 |
 | `docs/` | 단계 계획, 스키마 설명, 지표, 위험, 출처 | 설계 |
@@ -64,5 +66,7 @@ go test -race ./...
 - 확인: `record/`, `reconcile/` 단위 테스트와 `go vet`. 검사를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 확인: `callog/`, `cmd/reconcile-daily` 단위 테스트. 가드(trace 중복 제거, 파일 없음·다른 날·깨진 줄 오류, nil을 빈 맵으로, 수집 실패 시 nil 전달, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 못 함: 그날 호출 기록 파일이 없으면 수집 실패로 보므로, 호출형 봇(`min_runs: 0`)만 있어 아무 일도 없는 날에도 실패가 난다. 운영 뒤 거짓 경보가 잦으면 다시 정한다.
+- 확인: `sfjournal/`, `cmd/sfjournal-convert` 단위 테스트. 가드(읽기 전용, 경로 `?`·`#` 거부, 열·표 없음, 모르는 outcome 멈춤, 끝나지 않은 실행 제외, timeout 대응, 검사 실패 기록, 옵션 검사, 종료 코드 1)를 하나씩 빼면 테스트가 실패하는지도 확인했다. 실제 저널 세 개 복사본 변환 결과는 `docs/sf-journal-mapping.md`.
+- 못 함: 저널이 WAL 모드로 쓰이는 중일 때의 읽기 전용 열기(복사본으로만 확인), 저널 자동 복사.
 - 못 함: Langfuse에서 trace 수 읽기(#21), 예약 실행·알림, 봇 쪽 `callog.Append` 연동.
 - 못 함: Langfuse·OTel Collector 실제 연결, 재채점 작업, 1~9단계 구현.
