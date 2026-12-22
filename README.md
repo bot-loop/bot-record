@@ -88,6 +88,7 @@ go run ./cmd/botrecord-emit -endpoint http://127.0.0.1:4318/v1/traces -service b
 - `otlptracehttp`는 송신 실패(4xx·연결 거부)를 `Shutdown` 반환값으로 알리지 않고 전역 오류 처리기로만 보고한다
 - `botrecord-emit`은 처리기로 오류를 모아 종료 코드 1로 낸다
 - 이 패키지를 직접 쓰는 쪽도 `otel.SetErrorHandler`를 걸어야 실패를 알 수 있다
+- `NewProvider`는 모든 span을 기록하고, 배치 대기열이 차면 `Emit`이 자리가 날 때까지 기다린다
 
 ## 검증
 
@@ -110,6 +111,8 @@ go test -race ./...
 - 로컬 Langfuse에 `botrecord-emit`으로 하루 3건을 넣고 호출 기록과 대사해 일치(종료 코드 0), 호출 기록에만 1줄을 더 넣어 `mismatch calls=4 traces=3`(종료 코드 1)을 봤다. 같은 요청이 한 번 422(`Request timed out`)를 받고 다음에 200이 된 적이 있다. 이 경우 수집 실패로 보고 종료 코드 1이며 자동 재시도는 하지 않는다.
 - `otelrecord/export.go`, `cmd/botrecord-emit` 단위 테스트(httptest가 protobuf 본문·헤더 수신, 400 보고, 종료 코드). 가드(스킴, 경로, 평문 원격, ServiceName, 헤더, 오류 처리기, traceparent)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 로컬 Collector 0.167.0(Docker)에 span 3건 송신, debug 출력에서 `bot.id`, `gen_ai.operation.name`, `execute_tool read_file` 자식 span 확인. 로컬 Langfuse에도 송신해 v2 observations로 AGENT·TOOL·GENERATION 3건과 부모 관계를 다시 읽었다. 잘못된 인증은 401로 종료 코드 1, Collector가 없으면 약 10초 뒤 종료 코드 1.
+- `NewProvider`의 전송 보장(sampled 플래그 `00` 부모, `OTEL_TRACES_SAMPLER=always_off`, 대기열 4에 span 1001개, 속성 개수·길이 제한 환경 변수)과 수신한 protobuf의 이름·값·부모, 원문 키 13개 거부, 규약 이름을 두 파일에만 두는 검사, `botrecord-emit`의 `Shutdown` 시간 초과와 오류 처리기 복원 테스트. 가드를 하나씩 빼면 테스트가 실패하는지도 확인했다.
+- 로컬 Collector 0.167.0에 `botrecord-emit`을 두 번(둘째는 sampled 플래그 `00`인 `-traceparent`) 실행해 span 6개 수신, 그중 3개가 넘긴 trace ID인 것을 확인.
 - `bot.config_hash`·`bot.input_source`·`bot.human_review_ms` 검사, 교정 판정(`CorrectedWithin`), 평균·중앙값·최댓값 출력의 단위 테스트(고정 데이터).
 
 ### 못 한 것
@@ -119,5 +122,5 @@ go test -race ./...
 - 그날 호출 기록 파일이 없으면 수집 실패로 보므로, 호출형 봇(`min_runs: 0`)만 있어 아무 일도 없는 날에도 실패가 난다. 운영 뒤 거짓 경보가 잦으면 다시 정한다.
 - 저널이 WAL 모드로 쓰이는 중일 때의 읽기 전용 열기(복사본으로만 확인), 저널 자동 복사.
 - 예약 실행·알림, 봇 쪽 `callog.Append` 연동, 회사 Langfuse 대사(#2 결정 뒤), 자체 운영 v3 지원.
-- `Shutdown` 자체가 오류를 돌려주는 경로(15초 제한 초과)의 테스트, 원격 https 서버 송신, 재전송 대기열.
+- 원격 https 서버 송신, 재전송 대기열.
 - 회사 Langfuse 연결(인증 값은 #2 결정 뒤), 재채점 작업, 1~9단계 구현.

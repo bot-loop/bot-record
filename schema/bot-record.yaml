@@ -2,7 +2,7 @@
 # 두 층: span(실행 한 번의 사실)과 score(나중에 사람·규칙·판정자가 붙이는 평가).
 # trace 하나 = 봇이 맡은 일 한 건(PR 하나, 알림 하나, 스레드 하나, 배포 하나).
 # 재시도도 같은 trace에 붙인다. OTel GenAI 표준 이름이 있으면 그대로, 나머지는 bot. 접두사.
-# OTel GenAI 규약은 Development 단계라 이름이 바뀔 수 있다. 바뀌면 record/ 변환 계층만 고친다.
+# OTel GenAI 규약은 Development 단계라 이름이 바뀔 수 있다. 바뀌면 otelrecord/semconv.go의 대응만 고친다.
 
 span:
   required:
@@ -43,6 +43,7 @@ span:
     - bot.tool.name
     - bot.tool.readonly
     - bot.tool.result_status     # ok | empty | error
+    - bot.step.name              # 도구·모델 단계의 이름, 변환이 넣음
   judgement:
     - bot.verified               # 확인한 것 개수
     - bot.unverified             # 못 한 것 개수

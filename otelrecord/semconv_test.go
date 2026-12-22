@@ -2,6 +2,14 @@ package otelrecord
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -30,4 +38,60 @@ func TestRenamedApplied(t *testing.T) {
 	root := byName(t, sr, "invoke_agent review-bot")
 	wantAttr(t, root, "bot.task", attribute.StringValue("PROJ-1"))
 	noAttr(t, root, "bot.task_key")
+}
+
+// 규약 이름은 변환 계층(semconv.go)과 record의 속성 정의(record.go)에만 적는다.
+func TestSemconvNamesInOneFile(t *testing.T) {
+	name := regexp.MustCompile(`^(gen_ai|langfuse)\.[a-z_.]+$`)
+	found := map[string]int{"otelrecord/semconv.go": 0, "record/record.go": 0}
+	root := ".."
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			v, err := strconv.Unquote(lit.Value)
+			if err != nil || !name.MatchString(v) {
+				return true
+			}
+			if _, ok := found[rel]; !ok {
+				t.Errorf("%s: 규약 이름 %q는 otelrecord/semconv.go에 둘 것", fset.Position(lit.Pos()), v)
+				return true
+			}
+			found[rel]++
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, n := range found {
+		if n == 0 {
+			t.Errorf("%s에서 규약 이름을 찾지 못함. 검사 대상 경로를 확인할 것", file)
+		}
+	}
 }

@@ -99,6 +99,8 @@ var contentKeys = []string{
 	"gen_ai.tool.definitions", "gen_ai.prompt.variables",
 	"gen_ai.tool.call.arguments", "gen_ai.tool.call.result",
 	"gen_ai.prompt", "gen_ai.completion",
+	"gen_ai.retrieval.documents", "gen_ai.retrieval.query.text",
+	"gen_ai.memory.records", "gen_ai.memory.query.text",
 }
 
 var intKeys = []string{InputTokens, OutputTokens, PRNumber, LatencyMs, Verified, Unverified, Refuted, HumanReviewMs}

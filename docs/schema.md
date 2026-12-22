@@ -29,6 +29,7 @@
 | `bot.data_scope` | span | 고객 데이터 포함 여부(포함이면 외부 모델 거부) |
 | `bot.input_ref`, `bot.output_ref` | span | 원문 대신 가려진 저장 위치 참조 |
 | `bot.tool.name`, `bot.tool.readonly`, `bot.tool.result_status` | span(자식) | 도구 호출과 읽기 전용 여부, 빈 결과·실패 구분 |
+| `bot.step.name` | span(자식) | 도구·모델 단계의 이름. 변환(`otelrecord`)이 넣음 |
 | `bot.execution_status` | span | 성공 / 실패 / 시간 초과 / 판정 불가 |
 | `bot.verified`, `bot.unverified`, `bot.refuted` | span | 확인한 것, 못 한 것, 반박된 것의 목록이나 개수 |
 | `bot.confidence`, `bot.severity`, `bot.category` | span | 봇이 매긴 확신·등급·분류(규칙 상한 적용 뒤 값과 원값 둘 다) |

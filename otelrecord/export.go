@@ -28,6 +28,11 @@ type ExportConfig struct {
 
 // NewProvider는 OTLP HTTP/protobuf exporter를 단 TracerProvider를 만든다.
 // 호출자는 끝날 때 Shutdown을 불러 남은 span을 내보내야 한다.
+//
+// 만든 TracerProvider는 받은 span을 버리지 않는다. 부모의 sampled 플래그와 OTEL_TRACES_SAMPLER에
+// 상관없이 모두 기록하고, 속성 개수와 값 길이를 제한하지 않는다.
+// 배치 대기열이 차면 span을 끝내는 쪽(Emit)이 자리가 날 때까지 기다린다.
+// 수신기가 응답하지 않는데 span이 대기열 크기(기본 2048)를 넘으면 그만큼 오래 걸린다.
 func NewProvider(ctx context.Context, c ExportConfig) (*sdktrace.TracerProvider, error) {
 	if c.ServiceName == "" {
 		return nil, errors.New("ServiceName이 필요함")
@@ -51,7 +56,15 @@ func NewProvider(ctx context.Context, c ExportConfig) (*sdktrace.TracerProvider,
 		attrs = append(attrs, attribute.String("service.version", c.ServiceVersion))
 	}
 	res := resource.NewSchemaless(attrs...)
-	return sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp), sdktrace.WithResource(res)), nil
+	limits := sdktrace.NewSpanLimits()
+	limits.AttributeCountLimit = -1
+	limits.AttributeValueLengthLimit = -1
+	return sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exp, sdktrace.WithBlocking()),
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+		sdktrace.WithRawSpanLimits(limits),
+		sdktrace.WithResource(res),
+	), nil
 }
 
 // checkEndpoint는 WithEndpointURL이 경로를 덧붙이지 않으므로 경로까지 적었는지,
