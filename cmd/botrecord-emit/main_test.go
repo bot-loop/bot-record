@@ -24,6 +24,10 @@ func TestRun(t *testing.T) {
 	if noBotID == string(good) {
 		t.Fatal("testdata에서 bot.id를 지우지 못함")
 	}
+	badUTF8 := strings.Replace(string(good), `"review-bot"`, "\"review-bot\xff\"", 1)
+	if badUTF8 == string(good) {
+		t.Fatal("testdata에 잘못된 UTF-8을 넣지 못함")
+	}
 	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 	}))
@@ -43,6 +47,7 @@ func TestRun(t *testing.T) {
 	}{
 		{"정상", string(good), []string{"-endpoint", ok.URL + "/v1/traces", "-service", "t"}, 0, "trace_id=", false},
 		{"깨진 JSON", "{", []string{"-endpoint", ok.URL + "/v1/traces", "-service", "t"}, 2, "", true},
+		{"잘못된 UTF-8", badUTF8, []string{"-endpoint", ok.URL + "/v1/traces", "-service", "t"}, 2, "", true},
 		{"검사 실패", noBotID, []string{"-endpoint", ok.URL + "/v1/traces", "-service", "t"}, 2, "", true},
 		{"서버 400", string(good), []string{"-endpoint", bad.URL + "/v1/traces", "-service", "t"}, 1, "", true},
 		{"깨진 traceparent", string(good), []string{"-endpoint", ok.URL + "/v1/traces", "-service", "t", "-traceparent", "00-x"}, 2, "", true},

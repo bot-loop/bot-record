@@ -18,7 +18,7 @@
 | `bot.id`, `bot.version` | span | 어느 봇, 어느 배포판(첫째 정리의 `agent_id` 확장) |
 | `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model` | span | 요청한 모델과 실제 응답한 모델(날짜 포함 ID) |
 | `bot.prompt_version`, `bot.rule_id`, `bot.rule_version` | span | 어떤 프롬프트와 규칙 판에서 나왔나(퇴출·회귀 비교용) |
-| `bot.config_hash` | span | 프롬프트, 스킬, 추론 강도, 모델 설정의 해시(16진 소문자 16자). 설정이 바뀐 앞뒤 비교용 |
+| `bot.config_hash` | span | 프롬프트, 스킬, 추론 강도, 모델 설정의 해시(16진 소문자 16자). 설정이 바뀐 앞뒤 비교용. 계산 방법은 [설계](design/correction-and-config-hash.md) |
 | `bot.input_source` | span | 입력 출처. `human`(사람) / `external_text`(외부 글) / `other_bot`(다른 봇) |
 | `bot.human_review_ms` | span | 사람 검토 시간(ms, 0 이상 정수) |
 | `bot.task_key` | span | Jira 키 등 일의 식별자 |
@@ -49,7 +49,7 @@
 | `quiz_attempted`, `quiz_correct` | Score | 이해 확인 문제 응답과 정답 |
 | `issue_created`, `p50_delta_ms` | Score | 관측 일감의 이슈 전환과 개선량 |
 | `revert_or_fix_within_14d` | Score | 머지 뒤 되돌림·후속 수정(놓침 계산) |
-| `revert_or_fix_within_30d`, `revert_or_fix_within_90d` | Score | 뒤늦은 교정 여부. 판정은 `record.CorrectedWithin` |
+| `revert_or_fix_within_30d`, `revert_or_fix_within_90d` | Score | 뒤늦은 교정 여부. 판정은 `record.CorrectedWithin`, 호출처는 [설계](design/correction-and-config-hash.md) |
 
 ## 교정 판정과 보고
 
@@ -58,4 +58,8 @@
 - 교정이 없고 창이 아직 안 지났으면 판정 전. Score를 남기지 않고 "교정 없음"으로 세지 않음
 - 머지 시각이 없으면 판정 전
 - 수치 보고는 `record.Summarize`로 평균, 중앙값, 최댓값을 함께 출력. 표본이 없으면 "표본 없음"
+
+## JSON 입력
+
+- `record.DecodeRun`은 잘못된 UTF-8 바이트와 짝 없는 서로게이트 이스케이프(`\ud800`)를 거부. `botrecord-emit`은 종료 코드 2
 

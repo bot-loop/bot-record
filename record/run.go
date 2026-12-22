@@ -1,7 +1,9 @@
 package record
 
 import (
+	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -108,10 +110,14 @@ func (s Step) kindErrors() []error {
 }
 
 // DecodeRun은 JSON 한 건을 Run으로 읽는다. 숫자는 정수면 int64, 아니면 float64로 바꾼다.
-// Validate는 부르지 않는다.
+// 잘못된 UTF-8 바이트와 짝 없는 서로게이트 이스케이프는 거부한다. Validate는 부르지 않는다.
 func DecodeRun(rd io.Reader) (Run, error) {
+	data, err := io.ReadAll(rd)
+	if err != nil {
+		return Run{}, fmt.Errorf("실행 기록 읽기 실패: %w", err)
+	}
 	var r Run
-	dec := json.NewDecoder(rd)
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	dec.UseNumber()
 	if err := dec.Decode(&r); err != nil {
@@ -119,6 +125,10 @@ func DecodeRun(rd io.Reader) (Run, error) {
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Run{}, errors.New("실행 기록 해석 실패: 값이 더 있음, 한 건만 받음")
+	}
+	// encoding/json은 위의 두 입력을 U+FFFD로 바꿔 읽어 Validate의 UTF-8 검사가 보지 못한다.
+	if !jsontext.Value(data).IsValid(jsontext.AllowDuplicateNames(true)) {
+		return Run{}, errors.New("실행 기록 해석 실패: 잘못된 UTF-8 또는 짝 없는 서로게이트")
 	}
 	if err := convertNumbers(r.Attrs); err != nil {
 		return Run{}, err

@@ -1,8 +1,10 @@
 package record
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -125,5 +127,41 @@ func TestDecodeRun(t *testing.T) {
 		if _, err := DecodeRun(strings.NewReader(c.in)); err == nil {
 			t.Errorf("%s: 오류가 나야 하는데 통과함", c.name)
 		}
+	}
+}
+
+// encoding/json이 U+FFFD로 바꿔 읽는 입력은 거부하고, 원문에 있던 U+FFFD는 받는다.
+func TestDecodeRun_UTF8(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		ok   bool
+	}{
+		{"속성 값의 잘못된 바이트", `{"attrs":{"bot.proposal_id":"p` + "\xff" + `1"}}`, false},
+		{"단계 속성 값의 잘못된 바이트", `{"steps":[{"name":"s","attrs":{"bot.tool.name":"` + "\xff" + `"}}]}`, false},
+		{"단계 이름의 잘린 문자", `{"steps":[{"name":"` + "\xed\x95" + `"}]}`, false},
+		{"속성 키의 잘못된 바이트", `{"attrs":{"bot.` + "\xff" + `":"v"}}`, false},
+		{"UTF-8로 쓴 서로게이트", `{"attrs":{"bot.id":"` + "\xed\xa0\x80" + `"}}`, false},
+		{"짝 없는 서로게이트 이스케이프", `{"attrs":{"bot.id":"\ud800"}}`, false},
+		{"원문의 U+FFFD", `{"attrs":{"bot.id":"` + "\ufffd" + `"}}`, true},
+		{"이스케이프한 U+FFFD", `{"attrs":{"bot.id":"\ufffd"}}`, true},
+		{"서로게이트 쌍", `{"attrs":{"bot.id":"\ud83d\ude00"}}`, true},
+		{"겹친 키는 지금처럼 받음", `{"attrs":{"bot.id":"a","bot.id":"b"}}`, true},
+	}
+	for _, c := range cases {
+		_, err := DecodeRun(strings.NewReader(c.in))
+		if c.ok && err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), "UTF-8")) {
+			t.Errorf("%s: UTF-8 오류를 기대, 받은 값 %v", c.name, err)
+		}
+	}
+}
+
+func TestDecodeRun_ReadError(t *testing.T) {
+	boom := errors.New("boom")
+	if _, err := DecodeRun(iotest.ErrReader(boom)); !errors.Is(err, boom) {
+		t.Errorf("읽기 오류 = %v", err)
 	}
 }
