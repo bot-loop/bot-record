@@ -47,7 +47,7 @@ sfjournal-convert -journal PATH -repository owner/name -trigger human [-out runs
 | 그 밖 | | 변환을 멈추고 오류 |
 | (`ended_at` NULL) | | 변환하지 않고 `skipped_open`으로 셈 |
 
-`skipped`·`waiting`을 `success`로 둔 것은 실행기가 정상으로 끝낸 경우라서다. 다르게 볼 근거가 생기면 이 표만 고친다.
+`skipped`·`waiting`은 실행기가 정상 종료한 경우라 `success`로 둔다. 근거가 바뀌면 이 표만 고친다.
 
 ## 단계 대응
 
