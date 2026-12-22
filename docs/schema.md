@@ -1,6 +1,6 @@
 # 공통 기록 스키마 설명
 
-원본: 근거 보고서 15.3절. 기계가 읽는 판은 `schema/bot-record.yaml`, 코드는 `record/`.
+원본: 공개하지 않는 근거 보고서. 기계가 읽는 판은 `schema/bot-record.yaml`, 코드는 `record/`.
 
 기록은 span 속성과 Score 두 층이다.
 
