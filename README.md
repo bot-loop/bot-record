@@ -110,9 +110,12 @@ go test -race ./...
 - 로컬 Langfuse에 `botrecord-emit`으로 하루 3건을 넣고 호출 기록과 대사해 일치(종료 코드 0), 호출 기록에만 1줄을 더 넣어 `mismatch calls=4 traces=3`(종료 코드 1)을 봤다. 같은 요청이 한 번 422(`Request timed out`)를 받고 다음에 200이 된 적이 있다. 이 경우 수집 실패로 보고 종료 코드 1이며 자동 재시도는 하지 않는다.
 - `otelrecord/export.go`, `cmd/botrecord-emit` 단위 테스트(httptest가 protobuf 본문·헤더 수신, 400 보고, 종료 코드). 가드(스킴, 경로, 평문 원격, ServiceName, 헤더, 오류 처리기, traceparent)를 하나씩 빼면 테스트가 실패하는지도 확인했다.
 - 로컬 Collector 0.167.0(Docker)에 span 3건 송신, debug 출력에서 `bot.id`, `gen_ai.operation.name`, `execute_tool read_file` 자식 span 확인. 로컬 Langfuse에도 송신해 v2 observations로 AGENT·TOOL·GENERATION 3건과 부모 관계를 다시 읽었다. 잘못된 인증은 401로 종료 코드 1, Collector가 없으면 약 10초 뒤 종료 코드 1.
+- `bot.config_hash`·`bot.input_source`·`bot.human_review_ms` 검사, 교정 판정(`CorrectedWithin`), 평균·중앙값·최댓값 출력의 단위 테스트(고정 데이터).
 
 ### 못 한 것
 
+- 설정 해시 계산 방법, 되돌림·후속 수정 수집, 30일·90일 score를 남기는 재채점 작업(판정 함수만 있음).
+- `DecodeRun`(JSON 입력)은 잘못된 UTF-8 바이트를 U+FFFD로 바꿔 읽으므로 이 경로로 들어온 `bot.proposal_id`는 UTF-8 검사에 걸리지 않는다.
 - 그날 호출 기록 파일이 없으면 수집 실패로 보므로, 호출형 봇(`min_runs: 0`)만 있어 아무 일도 없는 날에도 실패가 난다. 운영 뒤 거짓 경보가 잦으면 다시 정한다.
 - 저널이 WAL 모드로 쓰이는 중일 때의 읽기 전용 열기(복사본으로만 확인), 저널 자동 복사.
 - 예약 실행·알림, 봇 쪽 `callog.Append` 연동, 회사 Langfuse 대사(#2 결정 뒤), 자체 운영 v3 지원.

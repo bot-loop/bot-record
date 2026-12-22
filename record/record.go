@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // span 속성 이름. OTel GenAI 표준 이름이 있는 것은 그대로 쓴다.
@@ -71,6 +72,10 @@ const (
 	ActionTypeVersion = "bot.action_type_version" // 액션 유형 정의 버전
 	Refusal           = "bot.refusal"             // 거부 코드
 
+	ConfigHash    = "bot.config_hash"     // 프롬프트, 스킬, 추론 강도, 모델 설정의 해시
+	InputSource   = "bot.input_source"    // 입력 출처
+	HumanReviewMs = "bot.human_review_ms" // 사람 검토 시간
+
 	CostUSD   = "bot.cost_usd"
 	LatencyMs = "bot.latency_ms"
 )
@@ -83,6 +88,7 @@ var enums = map[string][]string{
 	DataScope:       {"internal", "customer"},
 	ExpectedSource:  {"human", "rule", "previous_run"},
 	ApprovalStatus:  {"none", "pending", "approved", "rejected", "expired"},
+	InputSource:     {"human", "external_text", "other_bot"},
 
 	ToolResultStatus: {"ok", "empty", "error"},
 }
@@ -95,7 +101,7 @@ var contentKeys = []string{
 	"gen_ai.prompt", "gen_ai.completion",
 }
 
-var intKeys = []string{InputTokens, OutputTokens, PRNumber, LatencyMs, Verified, Unverified, Refuted}
+var intKeys = []string{InputTokens, OutputTokens, PRNumber, LatencyMs, Verified, Unverified, Refuted, HumanReviewMs}
 
 var floatKeys = []string{CostUSD, Confidence}
 
@@ -110,6 +116,7 @@ var stringKeys = []string{
 	ProposedActionKey, ApprovalStatus, ApprovedBy, ApprovalBoundSHA, ApprovalExpiresAt,
 	ToolName, ToolResultStatus, Category, InputRef, OutputRef,
 	ProposalID, ActionTypeVersion, Refusal,
+	ConfigHash, InputSource,
 }
 
 // 문자열 속성 가운데 형식이 정해진 것.
@@ -118,7 +125,8 @@ var formats = map[string]*regexp.Regexp{
 	ProposalID:        regexp.MustCompile(`^[^\x00-\x1f\x7f-\x{9f}]+$`),
 	ActionTypeVersion: regexp.MustCompile(`^[0-9a-f]{16}$`),
 	// 코드 하나이거나 validation:<검증 id>. 값이 섞인 오류 문구를 거른다.
-	Refusal: regexp.MustCompile(`^(validation:)?[a-z][a-z0-9_]*$`),
+	Refusal:    regexp.MustCompile(`^(validation:)?[a-z][a-z0-9_]*$`),
+	ConfigHash: regexp.MustCompile(`^[0-9a-f]{16}$`),
 }
 
 // Span은 봇 실행 한 번의 사실이다.
@@ -230,7 +238,8 @@ func checkValue(k string, v any) error {
 				return fmt.Errorf("%s 값이 RFC 3339 형식이 아님: %q", k, str)
 			}
 		}
-		if re, ok := formats[k]; ok && !re.MatchString(str) {
+		// 정규식은 잘못된 UTF-8 바이트를 U+FFFD로 읽어 통과시키므로 따로 본다.
+		if re, ok := formats[k]; ok && (!utf8.ValidString(str) || !re.MatchString(str)) {
 			return fmt.Errorf("%s 값 형식이 틀림: %q", k, str)
 		}
 		if k == ProposalID && len(str) > 128 {
