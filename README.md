@@ -44,6 +44,7 @@
 | `cmd/botrecord-emit` | JSON 실행 기록 한 건을 OTLP HTTP/protobuf로 보냄. 송신 오류는 종료 코드 1, 입력·검사 오류는 2 | 코드 |
 | `deploy/collector/` | 로컬 확인용 OTel Collector 설정(OTLP HTTP 수신, debug 출력) | 코드 |
 | `reconcile/` | 일일 대사: 불일치, 침묵, 등록 안 된 봇, 수집 멈춤 | 코드 |
+| `deploy/reconcile/expect.json` | 일일 대사의 운영 기대 봇 목록 | 설정 |
 | `langfuse/` | Langfuse Observations API v2 클라이언트(`reconcile-daily -traces langfuse`가 사용) | 코드 |
 | `callog/` | 봇이 실행마다 남기는 호출 기록(`<날짜>.jsonl`, UTC 하루 한 파일)과 봇별 trace 수 세기 | 코드 |
 | `cmd/reconcile-daily` | 일일 대사 명령. 문제나 수집 오류가 있으면 종료 코드 1, 인자 오류는 2 | 코드 |
@@ -64,6 +65,7 @@ go run ./cmd/reconcile-daily -expect expect.json -calls-dir DIR -traces langfuse
 
 - 하루는 UTC `[00:00Z, 다음 날 00:00Z)`. `-day` 기본값은 UTC 기준 어제
 - 호출 수는 그날 호출 기록의 서로 다른 `trace_id` 수. 재시도는 같은 trace에 붙는다
+- 운영 기대 목록: `deploy/reconcile/expect.json`. 새 봇은 여기에 등록한다. 호출형 봇의 `min_runs`는 0
 - 예시 입력: `cmd/reconcile-daily/testdata/`
 - `-traces langfuse`
   - 환경 변수 `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`로 Observations API v2를 읽는다
