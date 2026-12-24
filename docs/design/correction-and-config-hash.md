@@ -44,7 +44,7 @@
 | JSON 필드 | 값 |
 |---|---|
 | `provider`, `model` | 정의의 모델. 선언형 봇은 하나 |
-| `reasoning_effort` | 추론 강도 |
+| `reasoning_effort` | 추론 강도. 정의의 `bot.yaml` `models[0].reasoning_effort` |
 | `prompt` | 프롬프트 파일 내용. CRLF는 LF로 |
 | `skills` | 정의 디렉터리의 나머지 파일(상대 경로 → 내용, CRLF는 LF로). `bot.yaml`, 프롬프트, `eval/`, 점으로 시작하는 이름은 제외. 없으면 `{}` |
 | `tools` | 정의의 도구 목록. 순서가 바뀌면 해시도 바뀜 |
@@ -57,4 +57,4 @@
 ## 남은 것
 
 - 30일·90일 재채점 구현과 결과를 적을 자리. 담당 이슈 없음
-- 추론 강도는 지금 평가 사례(`eval/`)에만 있음. 운영 실행이 같은 값을 읽는 방법은 bot-loop/bot-runtime#30에서 정해야 함
+- 운영 실행에 `bot.config_hash`를 적는 호출. `bot-runtime`에 `eval.LoadSettings`와 `Settings.RecordHash`는 있고, 부르는 워커는 아직 없음(모델 호출 bot-loop/bot-runtime#25, 실행 기록 bot-loop/bot-runtime#30)
